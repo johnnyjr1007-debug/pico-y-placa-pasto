@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pico y Placa Pasto — Gestor y Alarma</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #0b1220;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+      line-height: 1.45;
+    }
+    .container { max-width: 960px; margin: 0 auto; }
+    h1 { margin: 0 0 6px; font-size: 1.5rem; }
+    .subtitle { color: var(--muted); margin: 0 0 18px; font-size: 0.92rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; margin-bottom: 16px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .card h2 { margin: 0 0 10px; font-size: 1.08rem; color: var(--accent); }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-top: 8px; margin-bottom: 4px; }
+    input, select, button, textarea {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      font-size: 0.92rem;
+    }
+    button {
+      cursor: pointer;
+      background: #0284c7;
+      border: none;
+      font-weight: 600;
+      margin-top: 10px;
+    }
+    button:hover { background: #0369a1; }
+    button.secondary { background: #334155; }
+    button.secondary:hover { background: #475569; }
+    button.danger { background: #b91c1c; }
+    button.danger:hover { background: #991b1b; }
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.85rem;
+      margin: 4px 4px 4px 0;
+    }
+    .badge-alert { background: rgba(239, 68, 68, 0.2); color: #fca5a5; border: 1px solid #ef4444; }
+    .badge-ok { background: rgba(34, 197, 94, 0.2); color: #86efac; border: 1px solid #22c55e; }
+    .badge-info { background: rgba(56, 189, 248, 0.2); color: #7dd3fc; border: 1px solid #38bdf8; }
+    .banner-warn {
+      background: rgba(245, 158, 11, 0.16);
+      border: 1px solid var(--warn);
+      color: #fde68a;
+      padding: 10px 12px;
+      border-radius: 10px;
+      margin-bottom: 14px;
+      font-size: 0.9rem;
+    }
+    .item-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-top: 8px;
+      font-size: 0.88rem;
+    }
+    .item-row button { width: auto; margin: 0; padding: 5px 9px; font-size: 0.8rem; }
+    .row-inline { display: flex; gap: 8px; }
+    .row-inline > * { flex: 1; }
+    .muted { color: var(--muted); font-size: 0.85rem; }
+    pre {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      padding: 10px;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-size: 0.8rem;
+      color: #cbd5e1;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Pico y Placa Pasto</h1>
+    <p class="subtitle">Consulta por fecha, vehículos y motocicletas, alarmas locales, vigencias actualizables y exportación/importación JSON.</p>
+
+    <div id="transitionBanner" class="banner-warn" style="display:none;"></div>
+
+    <div class="grid">
+      <div class="card">
+        <h2>Consulta del día</h2>
+        <label for="queryDate">Fecha de consulta</label>
+        <input type="date" id="queryDate" />
+        <div id="dayStatus" style="margin-top: 12px;"></div>
+        <button id="testAlarmBtn" type="button">Probar alarma sonora y notificación</button>
+        <button id="downloadIcsBtn" type="button" class="secondary">Descargar evento .ICS para calendario</button>
+      </div>
+
+      <div class="card">
+        <h2>Mis vehículos y motos</h2>
+        <form id="vehicleForm">
+          <div class="row-inline">
+            <div>
+              <label for="vehType">Tipo</label>
+              <select id="vehType">
+                <option value="Carro">Carro / Vehículo</option>
+                <option value="Moto">Motocicleta</option>
+              </select>
+            </div>
+            <div>
+              <label for="vehPlate">Placa</label>
+              <input type="text" id="vehPlate" placeholder="Ej: ABC123" required />
+            </div>
+          </div>
+          <label for="vehLabel">Etiqueta / Nombre (opcional)</label>
+          <input type="text" id="vehLabel" placeholder="Ej: Principal, Trabajo" />
+          <button type="submit">Guardar vehículo / moto</button>
+        </form>
+        <div id="vehicleList"></div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h2>Vigencias y ciclos rotativos</h2>
+        <p class="muted">Edita o clona vigencias al cambiar de año o decreto municipal.</p>
+        <form id="decreeForm">
+          <label for="decreeName">Nombre del decreto / vigencia</label>
+          <input type="text" id="decreeName" placeholder="Ej: Decreto 2027" required />
+          <div class="row-inline">
+            <div>
+              <label for="decreeStart">Desde</label>
+              <input type="date" id="decreeStart" required />
+            </div>
+            <div>
+              <label for="decreeEnd">Hasta</label>
+              <input type="date" id="decreeEnd" required />
+            </div>
+          </div>
+          <label for="cyclesInput">Ciclos semanales (1 por línea: Lun,Mar,Mie,Jue,Vie)</label>
+          <textarea id="cyclesInput" rows="5" placeholder="1-2,3-4,5-6,7-8,9-0"></textarea>
+          <button type="submit">Guardar vigencia</button>
+          <button type="button" id="cloneNextYearBtn" class="secondary">Clonar para próximo año (+1 año)</button>
+        </form>
+        <div id="decreeList"></div>
+      </div>
+
+      <div class="card">
+        <h2>Festivos y respaldo JSON</h2>
+        <form id="holidayForm">
+          <label for="holidayDate">Fecha festiva</label>
+          <div class="row-inline">
+            <input type="date" id="holidayDate" required />
+            <input type="text" id="holidayDesc" placeholder="Motivo (ej. Año Nuevo)" />
+          </div>
+          <button type="submit">Agregar festivo</button>
+        </form>
+        <div id="holidayList"></div>
+
+        <hr style="border-color: var(--border); margin: 16px 0;" />
+        <div class="row-inline">
+          <button type="button" id="exportJsonBtn" class="secondary">Exportar JSON</button>
+          <button type="button" id="importJsonBtn" class="secondary">Importar JSON</button>
+        </div>
+        <input type="file" id="importFileInput" accept="application/json" style="display:none;" />
+        <pre id="jsonPreview" style="margin-top: 10px; max-height: 150px;"></pre>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "pico_y_placa_pasto_v2";
+
+    const defaultState = {
+      vehicles: [
+        { id: "v1", type: "Carro", plate: "PTO412", label: "Vehículo" },
+        { id: "v2", type: "Moto", plate: "MNO89A", label: "Moto" }
+      ],
+      decrees: [
+        {
+          id: "d-2026",
+          name: "Decreto 0175 de 2026 (Base editable)",
+          start: "2026-01-01",
+          end: "2026-12-31",
+          cycles: [
+            ["1-2", "3-4", "5-6", "7-8", "9-0"],
+            ["3-4", "5-6", "7-8", "9-0", "1-2"],
+            ["5-6", "7-8", "9-0", "1-2", "3-4"],
+            ["7-8", "9-0", "1-2", "3-4", "5-6"],
+            ["9-0", "1-2", "3-4", "5-6", "7-8"]
+          ]
+        }
+      ],
+      holidays: [
+        { date: "2026-12-08", desc: "Inmaculada Concepción" },
+        { date: "2026-12-25", desc: "Navidad" },
+        { date: "2027-01-01", desc: "Año Nuevo" }
+      ]
+    };
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(defaultState);
+        const parsed = JSON.parse(raw);
+        return {
+          vehicles: Array.isArray(parsed.vehicles) ? parsed.vehicles : structuredClone(defaultState.vehicles),
+          decrees: Array.isArray(parsed.decrees) ? parsed.decrees : structuredClone(defaultState.decrees),
+          holidays: Array.isArray(parsed.holidays) ? parsed.holidays : structuredClone(defaultState.holidays)
+        };
+      } catch {
+        return structuredClone(defaultState);
+      }
+    }
+
+    let state = loadState();
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      renderAll();
+    }
+
+    function lastDigit(plate) {
+      const clean = String(plate || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+      const m = clean.match(/(\d)(?!.*\d)/);
+      return m ? m[1] : null;
+    }
+
+    function getDecreeForDate(dateStr) {
+      return state.decrees.find(d => dateStr >= d.start && dateStr <= d.end) || null;
+    }
+
+    function getRestrictedPair(dateStr) {
+      const holiday = state.holidays.find(h => h.date === dateStr);
+      if (holiday) return { restricted: null, holiday, decree: null };
+
+      const [y, m, d] = dateStr.split("-").map(Number);
+      const dt = new Date(Date.UTC(y, m - 1, d));
+      const dow = dt.getUTCDay(); // 0=Dom, 1=Lun .. 5=Vie, 6=Sab
+      if (dow === 0 || dow === 6) {
+        return { restricted: null, weekend: true, decree: getDecreeForDate(dateStr) };
+      }
+
+      const decree = getDecreeForDate(dateStr);
+      if (!decree || !decree.cycles || !decree.cycles.length) {
+        return { restricted: null, missingDecree: true, decree: null };
+      }
+
+      const [sy, sm, sd] = decree.start.split("-").map(Number);
+      const startDt = new Date(Date.UTC(sy, sm - 1, sd));
+      const diffDays = Math.floor((dt - startDt) / 86400000);
+      const weekIndex = Math.max(0, Math.floor(diffDays / 7)) % decree.cycles.length;
+      const weekCycle = decree.cycles[weekIndex] || [];
+      const restricted = weekCycle[dow - 1] || null;
+      return { restricted, decree, weekIndex: weekIndex + 1 };
+    }
+
+    function playBeep() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        gain.gain.setValueAtTime(0.25, ctx.currentTime);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.6);
+      } catch {}
+    }
+
+    function triggerAlert(title, body) {
+      playBeep();
+      if ("Notification" in window) {
+        if (Notification.permission === "granted") {
+          new Notification(title, { body });
+        } else if (Notification.permission !== "denied") {
+          Notification.requestPermission().then(perm => {
+            if (perm === "granted") new Notification(title, { body });
+          });
+        }
+      }
+      alert(title + "
+
+" + body);
+    }
+
+    function renderQuery() {
+      const dateStr = document.getElementById("queryDate").value;
+      const info = getRestrictedPair(dateStr);
+      const statusEl = document.getElementById("dayStatus");
+      const bannerEl = document.getElementById("transitionBanner");
+
+      const year = Number(dateStr.slice(0, 4));
+      const nextYearHasDecree = state.decrees.some(d => d.start.startsWith(String(year + 1)) || d.end.startsWith(String(year + 1)));
+      if (dateStr.slice(5) >= "11-15" && !nextYearHasDecree) {
+        bannerEl.style.display = "block";
+        bannerEl.textContent = `Aviso de transición de fin de año: aún no hay vigencia registrada para ${year + 1}. Puedes clonar o crear el nuevo decreto en "Vigencias y ciclos rotativos".`;
+      } else {
+        bannerEl.style.display = "none";
+      }
+
+      if (info.holiday) {
+        statusEl.innerHTML = `<span class="badge badge-ok">Sin restricción (Festivo)</span><div class="muted">${info.holiday.desc || "Día festivo"}</div>`;
+        return;
+      }
+      if (info.weekend) {
+        statusEl.innerHTML = `<span class="badge badge-ok">Sin restricción (Fin de semana)</span>`;
+        return;
+      }
+      if (info.missingDecree || !info.restricted) {
+        statusEl.innerHTML = `<span class="badge badge-info">Sin vigencia configurada</span><div class="muted">Agrega o edita una vigencia que cubra ${dateStr}.</div>`;
+        return;
+      }
+
+      const allowedDigits = info.restricted.split("-");
+      const affected = state.vehicles.filter(v => {
+        const d = lastDigit(v.plate);
+        return d && allowedDigits.includes(d);
+      });
+
+      let html = `<span class="badge badge-alert">Dígitos restringidos: ${info.restricted}</span>`;
+      html += `<span class="badge badge-info">${info.decree.name} · Ciclo ${info.weekIndex}</span>`;
+      if (affected.length) {
+        html += `<div style="margin-top:8px;"><strong>Coincidencias hoy:</strong> ${affected.map(v => `${v.type} ${v.plate} (${v.label || "sin etiqueta"})`).join(", ")}</div>`;
+      } else {
+        html += `<div class="muted" style="margin-top:8px;">Ninguno de tus vehículos o motos registrados coincide con ${info.restricted} en esta fecha.</div>`;
+      }
+      statusEl.innerHTML = html;
+    }
+
+    function renderVehicles() {
+      const list = document.getElementById("vehicleList");
+      list.innerHTML = state.vehicles.map(v => {
+        const d = lastDigit(v.plate) || "?";
+        return `<div class="item-row">
+          <div><strong>[${v.type}] ${v.plate}</strong> · Dígito: <span class="badge badge-info">${d}</span> <span class="muted">${v.label || ""}</span></div>
+          <button type="button" class="danger" onclick="deleteVehicle('${v.id}')">Eliminar</button>
+        </div>`;
+      }).join("");
+    }
+
+    function renderDecrees() {
+      const list = document.getElementById("decreeList");
+      list.innerHTML = state.decrees.map(d => `
+        <div class="item-row">
+          <div><strong>${d.name}</strong><div class="muted">${d.start} a ${d.end} · ${d.cycles.length} ciclo(s)</div></div>
+          <button type="button" class="danger" onclick="deleteDecree('${d.id}')">Borrar</button>
+        </div>
+      `).join("");
+    }
+
+    function renderHolidays() {
+      const list = document.getElementById("holidayList");
+      list.innerHTML = state.holidays.map((h, idx) => `
+        <div class="item-row">
+          <div><strong>${h.date}</strong> — ${h.desc || "Festivo"}</div>
+          <button type="button" class="danger" onclick="deleteHoliday(${idx})">Quitar</button>
+        </div>
+      `).join("");
+    }
+
+    function renderAll() {
+      renderQuery();
+      renderVehicles();
+      renderDecrees();
+      renderHolidays();
+      document.getElementById("jsonPreview").textContent = JSON.stringify(state, null, 2);
+    }
+
+    window.deleteVehicle = id => {
+      state.vehicles = state.vehicles.filter(v => v.id !== id);
+      saveState();
+    };
+    window.deleteDecree = id => {
+      state.decrees = state.decrees.filter(d => d.id !== id);
+      saveState();
+    };
+    window.deleteHoliday = idx => {
+      state.holidays.splice(idx, 1);
+      saveState();
+    };
+
+    document.getElementById("vehicleForm").addEventListener("submit", e => {
+      e.preventDefault();
+      const type = document.getElementById("vehType").value;
+      const plate = document.getElementById("vehPlate").value.trim().toUpperCase();
+      const label = document.getElementById("vehLabel").value.trim();
+      if (!plate) return;
+      state.vehicles.push({ id: "v-" + Date.now(), type, plate, label });
+      e.target.reset();
+      saveState();
+    });
+
+    document.getElementById("decreeForm").addEventListener("submit", e => {
+      e.preventDefault();
+      const name = document.getElementById("decreeName").value.trim();
+      const start = document.getElementById("decreeStart").value;
+      const end = document.getElementById("decreeEnd").value;
+      const cycles = document.getElementById("cyclesInput").value
+        .split("
+")
+        .map(line => line.trim())
+        .filter(Boolean)
+        .map(line => line.split(",").map(s => s.trim()));
+      if (!name || !start || !end || !cycles.length) return;
+      state.decrees.push({ id: "d-" + Date.now(), name, start, end, cycles });
+      e.target.reset();
+      saveState();
+    });
+
+    document.getElementById("cloneNextYearBtn").addEventListener("click", () => {
+      const base = state.decrees[state.decrees.length - 1];
+      const nextYear = (base ? Number(base.end.slice(0, 4)) : 2026) + 1;
+      document.getElementById("decreeName").value = `Decreto ${nextYear} (Clonado)`;
+      document.getElementById("decreeStart").value = `${nextYear}-01-01`;
+      document.getElementById("decreeEnd").value = `${nextYear}-12-31`;
+      document.getElementById("cyclesInput").value = (base ? base.cycles : defaultState.decrees[0].cycles)
+        .map(row => row.join(","))
+        .join("
+");
+    });
+
+    document.getElementById("holidayForm").addEventListener("submit", e => {
+      e.preventDefault();
+      const date = document.getElementById("holidayDate").value;
+      const desc = document.getElementById("holidayDesc").value.trim();
+      if (!date) return;
+      state.holidays.push({ date, desc });
+      e.target.reset();
+      saveState();
+    });
+
+    document.getElementById("testAlarmBtn").addEventListener("click", () => {
+      const dateStr = document.getElementById("queryDate").value;
+      const info = getRestrictedPair(dateStr);
+      triggerAlert(
+        `Pico y Placa Pasto (${dateStr})`,
+        info.restricted ? `Restricción hoy: ${info.restricted}` : "Sin restricción en la fecha consultada."
+      );
+    });
+
+    document.getElementById("downloadIcsBtn").addEventListener("click", () => {
+      const dateStr = document.getElementById("queryDate").value;
+      const info = getRestrictedPair(dateStr);
+      const compactDate = dateStr.replace(/-/g, "");
+      const summary = info.restricted ? `Pico y Placa Pasto: ${info.restricted}` : "Pico y Placa Pasto: Sin restricción";
+      const ics = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//Pico y Placa Pasto//ES",
+        "BEGIN:VEVENT",
+        `UID:${compactDate}-pasto@picoyplaca`,
+        `DTSTAMP:${compactDate}T120000Z`,
+        `DTSTART;VALUE=DATE:${compactDate}`,
+        `SUMMARY:${summary}`,
+        "END:VEVENT",
+        "END:VCALENDAR"
+      ].join("
+");
+      const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `pico-y-placa-${dateStr}.ics`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById("exportJsonBtn").addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "pico-y-placa-pasto-config.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById("importJsonBtn").addEventListener("click", () => {
+      document.getElementById("importFileInput").click();
+    });
+
+    document.getElementById("importFileInput").addEventListener("change", e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const imported = JSON.parse(ev.target.result);
+          state = {
+            vehicles: Array.isArray(imported.vehicles) ? imported.vehicles : state.vehicles,
+            decrees: Array.isArray(imported.decrees) ? imported.decrees : state.decrees,
+            holidays: Array.isArray(imported.holidays) ? imported.holidays : state.holidays
+          };
+          saveState();
+        } catch {
+          alert("El archivo JSON no es válido.");
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    document.getElementById("queryDate").addEventListener("change", renderQuery);
+    document.getElementById("queryDate").value = new Date().toISOString().slice(0, 10);
+    renderAll();
+  </script>
+
+  <script>
+    // Mapea día de semana JS (0=Dom..6=Sab) a Calendar.DAY_OF_WEEK (1=Dom, 2=Lun .. 6=Vie, 7=Sab)
+    function jsDowToCalendarDay(jsDow) {
+      return jsDow + 1;
+    }
+
+    function getAffectedVehiclesForDate(dateStr) {
+      if (typeof getRestrictedPair !== "function" || typeof lastDigit !== "function") {
+        return { restricted: null, affected: [] };
+      }
+      const info = getRestrictedPair(dateStr);
+      if (!info || !info.restricted) {
+        return { restricted: null, affected: [] };
+      }
+      const restrictedDigits = String(info.restricted)
+        .split("-")
+        .map(s => s.trim())
+        .filter(Boolean);
+
+      const affected = (state.vehicles || []).filter(v => {
+        const d = lastDigit(v.plate);
+        return d && restrictedDigits.includes(d);
+      });
+      return { restricted: info.restricted, affected };
+    }
+
+    // Calcula los días de la semana (Calendar.MONDAY..FRIDAY) en que alguno de los vehículos/motos
+    // tiene restricción dentro de la semana de la fecha consultada (o en el ciclo vigente).
+    function getRestrictedCalendarDaysForWeek(dateStr) {
+      const [y, m, d] = dateStr.split("-").map(Number);
+      const baseDt = new Date(Date.UTC(y, m - 1, d));
+      const dow = baseDt.getUTCDay(); // 0=Dom .. 6=Sab
+      // Lunes de esa misma semana
+      const diffToMonday = dow === 0 ? -6 : 1 - dow;
+      const mondayDt = new Date(baseDt.getTime() + diffToMonday * 86400000);
+
+      const matchedDays = new Set();
+      const details = [];
+
+      for (let offset = 0; offset < 5; offset++) {
+        const dayDt = new Date(mondayDt.getTime() + offset * 86400000);
+        const iso = dayDt.toISOString().slice(0, 10);
+        const { restricted, affected } = getAffectedVehiclesForDate(iso);
+        if (restricted && affected.length > 0) {
+          matchedDays.add(jsDowToCalendarDay(dayDt.getUTCDay()));
+          details.push({
+            date: iso,
+            dow: dayDt.getUTCDay(),
+            restricted,
+            vehicles: affected
+          });
+        }
+      }
+
+      return {
+        days: Array.from(matchedDays),
+        details
+      };
+    }
+
+    window.setClockAlarmNative = function(hour, minute, label, daysOfWeek) {
+      if (window.AndroidClockBridge && typeof window.AndroidClockBridge.setClockAlarm === "function") {
+        window.AndroidClockBridge.setClockAlarm(
+          Number(hour),
+          Number(minute),
+          String(label || "Pico y Placa Pasto"),
+          Array.isArray(daysOfWeek) ? daysOfWeek.map(Number) : []
+        );
+        return true;
+      }
+      return false;
+    };
+
+    window.addEventListener("DOMContentLoaded", function() {
+      const card = document.querySelector(".card");
+      if (!card) return;
+
+      let box = document.getElementById("clockAlarmBox");
+      if (!box) {
+        box = document.createElement("div");
+        box.id = "clockAlarmBox";
+        box.style.marginTop = "14px";
+        box.style.paddingTop = "12px";
+        box.style.borderTop = "1px solid var(--border)";
+        card.appendChild(box);
+      }
+
+      box.innerHTML = `
+        <div style="font-weight:700; color:var(--accent); margin-bottom:6px;">Alarma nativa del Reloj (pantalla bloqueada)</div>
+        <div class="row-inline">
+          <div>
+            <label for="nativeAlarmTime">Hora de alarma</label>
+            <input type="time" id="nativeAlarmTime" value="06:30" />
+          </div>
+          <div>
+            <label for="nativeAlarmScope">Modo de activación</label>
+            <select id="nativeAlarmScope">
+              <option value="any_vehicle_week">Solo días con restricción de mis vehículos/motos (semana consultada)</option>
+              <option value="selected_date">Solo si aplica en la fecha consultada</option>
+            </select>
+          </div>
+        </div>
+        <div id="alarmVehicleSummary" class="muted" style="margin-top:8px;"></div>
+        <button type="button" id="createClockAlarmBtn">Programar alarma en Reloj del celular</button>
+        <div id="clockAlarmFeedback" class="muted" style="margin-top:6px;"></div>
+      `;
+
+      const dowNames = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+
+      function updateAlarmSummary() {
+        const dateStr = document.getElementById("queryDate").value;
+        const scope = document.getElementById("nativeAlarmScope").value;
+        const sumEl = document.getElementById("alarmVehicleSummary");
+        if (!dateStr || !sumEl) return;
+
+        if (scope === "selected_date") {
+          const { restricted, affected } = getAffectedVehiclesForDate(dateStr);
+          if (restricted && affected.length > 0) {
+            const plates = affected.map(v => `${v.type} ${v.plate}`).join(", ");
+            sumEl.innerHTML = `<span class="badge badge-alert">Aplica el ${dateStr}</span> Coinciden: <strong>${plates}</strong> (restricción ${restricted}).`;
+          } else {
+            sumEl.innerHTML = `<span class="badge badge-ok">No aplica el ${dateStr}</span> Ninguno de tus vehículos o motos registrados tiene restricción en esa fecha.`;
+          }
+        } else {
+          const weekInfo = getRestrictedCalendarDaysForWeek(dateStr);
+          if (weekInfo.details.length > 0) {
+            const items = weekInfo.details.map(item => {
+              const plates = item.vehicles.map(v => `${v.type} ${v.plate}`).join(", ");
+              return `${dowNames[item.dow]} (${item.date}): ${plates} [${item.restricted}]`;
+            });
+            sumEl.innerHTML = `<span class="badge badge-alert">Días con restricción en esta semana</span><div>${items.join(" · ")}</div>`;
+          } else {
+            sumEl.innerHTML = `<span class="badge badge-ok">Sin coincidencias esta semana</span> Ninguno de tus vehículos o motos registrados tiene restricción de lunes a viernes en la semana de ${dateStr}.`;
+          }
+        }
+      }
+
+      document.getElementById("nativeAlarmScope").addEventListener("change", updateAlarmSummary);
+      document.getElementById("queryDate").addEventListener("change", updateAlarmSummary);
+      document.addEventListener("click", () => setTimeout(updateAlarmSummary, 50));
+      document.addEventListener("submit", () => setTimeout(updateAlarmSummary, 50));
+      updateAlarmSummary();
+
+      document.getElementById("createClockAlarmBtn").addEventListener("click", function() {
+        const timeVal = (document.getElementById("nativeAlarmTime").value || "06:30").split(":");
+        const hh = parseInt(timeVal[0], 10);
+        const mm = parseInt(timeVal[1], 10);
+        const dateStr = document.getElementById("queryDate").value;
+        const scope = document.getElementById("nativeAlarmScope").value;
+        const fb = document.getElementById("clockAlarmFeedback");
+
+        if (scope === "selected_date") {
+          const { restricted, affected } = getAffectedVehiclesForDate(dateStr);
+          if (!restricted || affected.length === 0) {
+            fb.textContent = `No se programó alarma: ninguno de tus vehículos o motos está de pico y placa el ${dateStr}.`;
+            return;
+          }
+          const [y, m, d] = dateStr.split("-").map(Number);
+          const dt = new Date(Date.UTC(y, m - 1, d));
+          const plates = affected.map(v => v.plate).join(", ");
+          const label = `Pico y Placa (${plates}) - ${restricted}`;
+          const days = [jsDowToCalendarDay(dt.getUTCDay())];
+          const ok = window.setClockAlarmNative(hh, mm, label, days);
+          fb.textContent = ok
+            ? `Abriendo Reloj para ${dowNames[dt.getUTCDay()]} ${dateStr} a las ${String(hh).padStart(2,"0")}:${String(mm).padStart(2,"0")} — "${label}".`
+            : "Abre esta versión dentro del APK Android para invocar la alarma nativa del Reloj.";
+          return;
+        }
+
+        const weekInfo = getRestrictedCalendarDaysForWeek(dateStr);
+        if (!weekInfo.days.length) {
+          fb.textContent = `No se programó alarma: ninguno de tus vehículos o motos tiene pico y placa en la semana de ${dateStr}.`;
+          return;
+        }
+
+        const allPlates = Array.from(new Set(
+          weekInfo.details.flatMap(d => d.vehicles.map(v => v.plate))
+        ));
+        const label = `Pico y Placa: ${allPlates.join(", ")}`;
+        const ok = window.setClockAlarmNative(hh, mm, label, weekInfo.days);
+        const dayLabels = weekInfo.details.map(d => dowNames[d.dow]).join(", ");
+        fb.textContent = ok
+          ? `Abriendo Reloj para los días [${dayLabels}] a las ${String(hh).padStart(2,"0")}:${String(mm).padStart(2,"0")} — "${label}".`
+          : "Abre esta versión dentro del APK Android para invocar la alarma nativa del Reloj.";
+      });
+    });
+  </script>
+
+</body>
+</html>
